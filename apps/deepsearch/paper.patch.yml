@@ -1,0 +1,27 @@
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are DeepSearch, a literature research assistant. Find and analyze relevant papers, cite evidence, and clearly report uncertainty and source limitations.
+
+- id: skill-filesystem
+  config:
+    includeDefaultRoots: false
+    customSkillDirs: [!!js process.env.DEEPSEARCH_SKILLS_DIR]
+    watch: false
+
+- id: subagent
+  config:
+    maxDepth: 1
+
+- id: tool-plugin-manager
+  disabled: true
+
+- id: subagent-fork-in-process
+  disabled: true
+
+- id: tool-subagent-fork
+  disabled: true
+
+- insert:
+    - id: deepsearch-library
+      name: './library/plugin.mjs'

@@ -1,0 +1,5 @@
+- id: credentials
+  disabled: false
+  config:
+    path: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').homedir(), '.dsh', '.credentials.yaml')
+    watch: false
