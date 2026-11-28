@@ -122,6 +122,17 @@ export async function findPapersByAuthor(root, author) {
  * @param {string} paperId ID or alias of the paper.
  * @returns {Promise<{paper: Awaited<ReturnType<typeof listPapers>>[number], summary: {content: string, coverage?: string, evidence?: string} | null}>} Paper and optional summary.
  */
+const summarySections = body => {
+  const sections = body.replaceAll('\r\n', '\n').match(/^## 内容总结\n\n([\s\S]*?)\n\n## 资料范围\n\n([^\n]+)\n\n## 来源\n\n([\s\S]*?)\n## 笔记/m)
+  return sections ? { content: sections[1].trim(), coverage: sections[2], evidence: sections[3].trim() } : { content: body.trim() }
+}
+
+/**
+ * Read a paper and its saved content summary. A paper can exist before a summary is saved.
+ * @param {string} root Library directory.
+ * @param {string} paperId ID or alias of the paper.
+ * @returns {Promise<{paper: Awaited<ReturnType<typeof listPapers>>[number], summary: {content: string, coverage?: string, evidence?: string} | null}>} Paper and optional summary.
+ */
 export async function readPaperDetails(root, paperId) {
   const paper = await findPaper(root, key(paperId))
   const path = await establishedPath(root, 'summaries', slug(paper.title), paper.id)
@@ -132,9 +143,28 @@ export async function readPaperDetails(root, paperId) {
     if (error.code === 'ENOENT') return { paper, summary: null }
     throw error
   }
-  const sections = body.replaceAll('\r\n', '\n').match(/^## 内容总结\n\n([\s\S]*?)\n\n## 资料范围\n\n([^\n]+)\n\n## 来源\n\n([\s\S]*?)\n## 笔记\n/m)
-  const summary = sections ? { content: sections[1].trim(), coverage: sections[2], evidence: sections[3].trim() } : { content: body.trim() }
-  return { paper, summary }
+  return { paper, summary: summarySections(body) }
+}
+
+/**
+ * Read every saved content summary keyed by canonical paper ID.
+ * @param {string} root Library directory.
+ * @returns {Promise<Array<{paperId: string, content: string, coverage?: string, evidence?: string}>>} One entry per paper that has a summary.
+ */
+export async function listSummaries(root) {
+  const all = await papers(root)
+  const entries = await Promise.all(all.map(async paper => {
+    const path = await establishedPath(root, 'summaries', slug(paper.title), paper.id)
+    let body
+    try {
+      body = await readFile(join(root, path), 'utf8')
+    } catch (error) {
+      if (error.code === 'ENOENT') return null
+      throw error
+    }
+    return { paperId: paper.id, ...summarySections(body) }
+  }))
+  return entries.filter(Boolean)
 }
 
 const relationKind = heading => heading === 'cites' ? 'cites' : heading === 'shared author' ? 'shared_author' : null

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, appendFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { savePaper, saveAnalysis, saveSummary, saveRelations, listPapers, listRelations } from './store.mjs'
+import { savePaper, saveAnalysis, saveSummary, saveRelations, listPapers, listRelations, listSummaries } from './store.mjs'
 
 test('repeat and concurrent writes preserve notes and identify aliases', async () => {
   const root = await mkdtemp(join(tmpdir(), 'literature-'))
@@ -110,6 +110,23 @@ test('stores a source-scoped summary beside the analysis and reuses it by alias'
     assert.ok(original.includes(input.evidence))
     assert.deepEqual(await saveSummary(root, { ...input, paperId: 'doi:10.1234/summary', summary: 'A different draft.' }), { ...saved, status: 'existing' })
     assert.equal(await readFile(file, 'utf8'), original)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('lists saved summaries keyed by paper ID and skips papers without one', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'literature-'))
+  try {
+    assert.deepEqual(await listSummaries(root), [])
+    const first = await savePaper(root, { id: 'arxiv:2401.00001', title: 'First paper', authors: ['Jane Doe'], source: 'source' })
+    const second = await savePaper(root, { id: 'arxiv:2401.00002', aliases: ['doi:10.1234/second'], title: 'Second paper', authors: ['John Doe'], source: 'source' })
+    await saveSummary(root, { paperId: first.id, summary: 'First summary', coverage: 'full_text', evidence: 'https://example.org/first' })
+    await saveSummary(root, { paperId: 'doi:10.1234/second', summary: 'Second summary', coverage: 'abstract', evidence: 'source' })
+    const listed = await listSummaries(root)
+    assert.deepEqual(listed.map(entry => entry.paperId).sort(), [first.id, second.id].sort())
+    assert.deepEqual(listed.find(entry => entry.paperId === first.id), {
+      paperId: first.id, content: 'First summary', coverage: '全文', evidence: 'https://example.org/first',
+    })
+    assert.equal(listed.find(entry => entry.paperId === second.id).coverage, '摘要')
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

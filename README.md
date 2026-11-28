@@ -45,6 +45,19 @@ The [research skill](.dsh/skills/paper-import/SKILL.md) defines the workflow. Th
 
 ## Feature gallery
 
+### Slash commands
+
+Type a command in the conversation composer and send it. These commands run locally.
+
+| Command | Result |
+| --- | --- |
+| `/clear` | Clears the current topic’s conversation history. |
+| `/summary` | Shows saved paper summaries for the current topic. If the topic has no papers, it searches the full library. |
+| `/stats` | Reports the library’s paper total, the current topic’s paper count, and the totals for citations and shared-author links. |
+| `/visualize` | Opens the citation graph with directed citations and optional shared-author links. If the topic has no papers, it opens the full library graph. |
+
+![DeepSearch displaying the paper and relationship counts returned by the /stats command](apps/deepsearch/media/slash-stats.jpg)
+
 ### Paper library
 
 Switch between the current topic and the full library. Search by title, author, or ID, then select a paper to read its source, summary, and source coverage. The library stores paper metadata, summaries, analyses, and relations in Markdown under `~/Library/Application Support/DeepSearch/library`.
@@ -74,7 +87,11 @@ pnpm run build:deepsearch
 
 Open `dist/DeepSearch.app` in Finder. Open the bundled report to try the app offline. To start live research, set `DEEPSEEK_API_KEY` in `~/Library/Application Support/DeepSearch/runtime/.env` or opt in with **使用 DSH 密钥** (Use DSH key) before sending a question.
 
-## Upstream reference
+-----
+
+<a id="upstream-reference"></a>
+
+## Upstream documentation · DeepSeek Harness (DSH)
 
 DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
 

@@ -2,7 +2,7 @@ import AppKit
 
 struct ResearchTurn: Codable, Equatable {
   enum State: String, Codable {
-    case running, complete, incomplete, failed, stopped
+    case running, complete, incomplete, failed, stopped, command
   }
 
   let question: String
@@ -133,6 +133,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
   private var topics = ResearchTopics()
   private var row = 0
   private var run: ResearchRun?
+  private let reader = LibraryReader()
   private var canSave = true
   private let directory = dataDirectory()
   private var topicsFile: URL { directory.appendingPathComponent("research-topics.json") }
@@ -278,11 +279,121 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
   @objc func ask() {
     let question = workspace.editor.string.trimmingCharacters(in: .whitespacesAndNewlines)
     guard run == nil, !question.isEmpty else { return }
-    var request = ["mode": "search", "query": question]
-    if row != 0 { request["topic"] = topics[row].title }
     workspace.editor.string = ""
     workspace.editor.undoManager?.removeAllActions()
-    startResearch(request, question: question)
+    saveDraft()
+    // Setting `.string` does not raise textDidChange, so restore the composer placeholder here.
+    updateComposer()
+    if question.hasPrefix("/") {
+      runCommand(question)
+    } else {
+      var request = ["mode": "search", "query": question]
+      if row != 0 { request["topic"] = topics[row].title }
+      startResearch(request, question: question)
+    }
+  }
+
+  /// Library commands handled locally when input starts with `/` instead of starting a research run.
+  private func runCommand(_ input: String) {
+    let command = input.split(whereSeparator: \.isWhitespace).first.map(String.init)?.lowercased() ?? input
+    switch command {
+    case "/clear": clearConversation()
+    case "/summary": appendSummary()
+    case "/stats": appendStats()
+    case "/visualize": openCitationGraph()
+    default:
+      workspace.showNotice("未知命令 \(command)。支持 /clear 清空对话、/summary 论文总结、/stats 文献库统计、/visualize 引用关系图。")
+    }
+  }
+
+  /// Empties the current topic's conversation; the library on disk stays untouched.
+  private func clearConversation() {
+    topics[row].turns = []
+    saveTopics()
+    workspace.renderTurns(topics[row].turns)
+    workspace.showPaperCount(0)
+    workspace.showNotice("已清空当前主题的对话内容，文献库仍保留。")
+  }
+
+  /// Appends a `/stats` reply with library-wide counts and the current topic's share.
+  private func appendStats() {
+    let topicRow = row
+    reader.read("library-graph") { [weak self] (result: Result<LibraryGraph, Error>) in
+      guard let self else { return }
+      let report: String
+      switch result {
+      case .success(let graph): report = self.libraryStatsReport(graph, topicRow: topicRow)
+      case .failure: report = "无法读取文献库，请稍后重试。"
+      }
+      self.appendCommandTurn(at: topicRow, question: "/stats", report: report)
+    }
+  }
+
+  private func libraryStatsReport(_ graph: LibraryGraph, topicRow: Int) -> String {
+    let topicIDs = Set(topics[topicRow].paperIDs)
+    let topicCount = graph.papers.filter { topicIDs.contains($0.id) }.count
+    let citations = graph.relations.filter { $0.kind == "cites" }.count
+    let sharedAuthors = graph.relations.filter { $0.kind == "shared_author" }.count
+    return """
+      ### 文献库统计
+
+      - 论文总数：\(graph.papers.count) 篇
+      - 当前主题收录：\(topicCount) 篇
+      - 引用关系：\(citations) 条
+      - 共同作者关系：\(sharedAuthors) 条
+      """
+  }
+
+  /// Appends a `/summary` reply with saved content summaries for the topic's papers, or the whole library.
+  private func appendSummary() {
+    let topicRow = row
+    reader.read("library-summaries") { [weak self] (result: Result<LibrarySummaries, Error>) in
+      guard let self else { return }
+      let report: String
+      switch result {
+      case .success(let library): report = self.librarySummaryReport(library, topicRow: topicRow)
+      case .failure: report = "无法读取文献库，请稍后重试。"
+      }
+      self.appendCommandTurn(at: topicRow, question: "/summary", report: report)
+    }
+  }
+
+  private func librarySummaryReport(_ library: LibrarySummaries, topicRow: Int) -> String {
+    let topicIDs = Set(topics[topicRow].paperIDs)
+    let scoped = library.papers.filter { topicIDs.contains($0.id) }
+    guard !library.papers.isEmpty else { return "文献库还是空的。运行一次研究，论文和内容总结会保存到这里。" }
+    let papers = scoped.isEmpty ? library.papers : scoped
+    let scope = scoped.isEmpty
+      ? "当前主题还没有收录论文，以下是文献库全部 \(papers.count) 篇论文的总结。"
+      : "以下是当前主题收录的 \(papers.count) 篇论文的总结。"
+    let summaries = Dictionary(library.summaries.map { ($0.paperId, $0) }, uniquingKeysWith: { first, _ in first })
+    let entries = papers.flatMap { paper -> [String] in
+      let metadata = ([paper.year].filter { !$0.isEmpty } + paper.authors).joined(separator: " · ")
+      let body = summaries[paper.id].flatMap { $0.content.isEmpty ? nil : $0.content } ?? "还没有保存内容总结。"
+      return ["", "**\(paper.title)**", metadata, "", body]
+    }
+    return (["### 论文总结", "", scope] + entries).joined(separator: "\n")
+  }
+
+  /// Opens the citation graph for the current topic, or the whole library when the topic has no papers.
+  private func openCitationGraph() {
+    let topicCount = topics[row].paperIDs.count
+    libraryBrowser.showGraph(topicScoped: topicCount > 0)
+    let scope = topicCount > 0 ? "当前主题的 \(topicCount) 篇论文" : "全部文献库"
+    appendCommandTurn(at: row, question: "/visualize",
+      report: "已打开引用关系图（\(scope)）。实线为引用关系（引用方 → 被引方），虚线为共同作者关系；可在窗口中切换范围。")
+  }
+
+  /// Records a local command reply as a completed turn in the originating topic.
+  private func appendCommandTurn(at topicRow: Int, question: String, report: String) {
+    var turn = ResearchTurn(question: question)
+    turn.state = .command
+    turn.report = report
+    topics[topicRow].turns.append(turn)
+    saveTopics()
+    if topicRow == row {
+      workspace.renderTurns(topics[topicRow].turns, scrollToQuestion: true)
+    }
   }
 
   @objc func showSamples(_ sender: NSButton) {

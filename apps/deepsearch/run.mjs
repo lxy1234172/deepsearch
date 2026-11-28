@@ -33,16 +33,17 @@ try {
     if (input.length > 1024 * 1024) throw new Error('Input exceeds 1 MiB')
   }
   const request = JSON.parse(input)
-  if (!request || typeof request !== 'object' || Array.isArray(request) || !['sample', 'search', 'author-search', 'paper-detail', 'library-papers', 'library-graph'].includes(request.mode)
+  if (!request || typeof request !== 'object' || Array.isArray(request) || !['sample', 'search', 'author-search', 'paper-detail', 'library-papers', 'library-graph', 'library-summaries'].includes(request.mode)
     || (['search', 'author-search'].includes(request.mode) && (typeof request.query !== 'string' || !request.query.trim()))
     || (request.topic !== undefined && (request.mode !== 'search' || typeof request.topic !== 'string' || !request.topic.trim()))
     || (request.mode === 'paper-detail' && (typeof request.paperId !== 'string' || !request.paperId.trim()))
     || (request.useDshCredential !== undefined && typeof request.useDshCredential !== 'boolean')) throw new Error('Invalid request')
-  if (['author-search', 'paper-detail', 'library-papers', 'library-graph'].includes(request.mode)) {
+  if (['author-search', 'paper-detail', 'library-papers', 'library-graph', 'library-summaries'].includes(request.mode)) {
     const store = await import('./library/store.mjs')
     const value =
       request.mode === 'author-search' ? await store.findPapersByAuthor(library, request.query)
       : request.mode === 'paper-detail' ? await store.readPaperDetails(library, request.paperId)
+      : request.mode === 'library-summaries' ? { papers: await store.listPapers(library), summaries: await store.listSummaries(library) }
       : request.mode === 'library-papers' ? await store.listPapers(library)
       : { papers: await store.listPapers(library), relations: await store.listRelations(library) }
     process.stdout.write(`${JSON.stringify({ type: request.mode, value })}\n`)

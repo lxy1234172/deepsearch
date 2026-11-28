@@ -58,6 +58,16 @@ final class LibraryBrowserController: NSWindowController, NSSearchFieldDelegate,
     refresh()
   }
 
+  /// Shows the interactive citation graph for one scope: the topic selected in the main window, or the whole library.
+  func showGraph(topicScoped: Bool) {
+    scope = topicScoped ? .topic : .all
+    displayMode = .graph
+    showWindow(nil)
+    scopeControl.selectedSegment = topicScoped ? 0 : 1
+    displayControl.selectedSegment = 1
+    updateDisplay()
+  }
+
   private func configure(_ window: NSWindow) {
     guard let content = window.contentView else { return }
     let column = NSStackView()

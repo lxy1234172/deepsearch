@@ -84,6 +84,7 @@ final class MarkdownTranscript: NSView, WKNavigationDelegate {
     case .incomplete: "研究报告 · 文献库写入不完整"
     case .stopped: "已停止"
     case .failed: "研究失败"
+    case .command: "查询结果"
     }
   }
 

@@ -330,7 +330,7 @@ final class ResearchWorkspace: NSView {
   private func configureWelcome(controller: DeepSearchController) {
     let emblem = badge("books.vertical", side: 52, iconSize: 24, radius: 15)
     let heading = label("你想研究什么？", size: 30, weight: .medium)
-    let description = label("检索论文、梳理研究进展，或追踪引文关系。", size: 14, color: .secondaryLabelColor)
+    let description = label("检索论文、梳理研究进展，或追踪引文关系。\n输入 /summary、/stats、/visualize 查看文献库内容，/clear 清空当前对话。", size: 14, color: .secondaryLabelColor)
     let suggestions = [
       ("检索代表论文", "doc.text.magnifyingglass"),
       ("梳理研究进展", "point.topleft.down.to.point.bottomright.curvepath"),

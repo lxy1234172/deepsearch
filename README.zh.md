@@ -45,6 +45,19 @@ flowchart TB
 
 ## 功能截图
 
+### 对话命令
+
+在对话输入框输入命令并发送。以下命令在本机运行。
+
+| 命令 | 结果 |
+| --- | --- |
+| `/clear` | 清空当前主题的对话记录。 |
+| `/summary` | 显示当前主题已保存的论文总结。主题未收录论文时，查询全部文献库。 |
+| `/stats` | 显示文献库论文总数、当前主题收录数，以及引用和共同作者关系的总数。 |
+| `/visualize` | 打开引用图，显示有向引用关系，可勾选显示共同作者关系。主题未收录论文时，打开全部文献库的引用图。 |
+
+![DeepSearch 执行 /stats 命令后，在对话中显示论文和关系数量](apps/deepsearch/media/slash-stats.jpg)
+
 ### 文献库
 
 可在当前项目和全部文献之间切换，按标题、作者或 ID 搜索，再打开论文查看来源、总结和资料范围。论文元数据、总结、分析和关系以 Markdown 保存在 `~/Library/Application Support/DeepSearch/library`。
@@ -74,9 +87,11 @@ pnpm run build:deepsearch
 
 在 Finder 中打开 `dist/DeepSearch.app`。可打开内置报告离线试用。要发起在线研究，可在 `~/Library/Application Support/DeepSearch/runtime/.env` 中设置 `DEEPSEEK_API_KEY`，或在发送问题前勾选**使用 DSH 密钥**。
 
+-----
+
 <a id="upstream-reference"></a>
 
-## 上游参考
+## 上游文档 · DeepSeek Harness（DSH）
 
 DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
 

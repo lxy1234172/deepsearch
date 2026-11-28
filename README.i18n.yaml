@@ -17,6 +17,9 @@
 /deepsearch/feature-gallery:
   en: 9a576229cc4a23e3
   zh: e029b558c27f28a8
+/deepsearch/feature-gallery/slash-commands:
+  en: 8abd0f94837c9471
+  zh: 8dbb21f37d5497a0
 /deepsearch/feature-gallery/paper-library:
   en: 3d1a0216c8e1ff5c
   zh: 76c6b8e265ac750d
@@ -27,11 +30,11 @@
   en: 8def3f1c5853b209
   zh: 7c95d66722a32eb0
 /deepsearch/build-and-run-on-macos:
-  en: f4f40e4588043c8d
-  zh: c4f0d79bbb2a80b9
-/deepsearch/upstream-reference:
-  en: 3249193e7687713f
-  zh: 7820fcca04186866
+  en: 757cc1bd3363781b
+  zh: 4ecddee1b38e9a2a
+/deepsearch/upstream-documentation-deepseek-harness-dsh:
+  en: b1ebde6f771ce19d
+  zh: 11c8a0d8153159b2
 /deepsearch/developer-preview:
   en: 4ef4d8a71ac143f0
   zh: 1bfc3149ba8e5543

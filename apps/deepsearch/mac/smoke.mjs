@@ -74,3 +74,8 @@ assert.deepEqual(graph.papers.map(entry => entry.id), [paper.id, other.id])
 assert.deepEqual(graph.relations, [
   { kind: 'cites', from: paper.id, to: other.id, author: '', evidence: 'Fixture citation evidence' },
 ])
+const summaries = libraryRequest('library-summaries')
+assert.deepEqual(summaries.papers.map(entry => entry.id), [paper.id, other.id])
+assert.deepEqual(summaries.summaries, [
+  { paperId: paper.id, content: 'Fixture summary', coverage: '摘要', evidence: source },
+])

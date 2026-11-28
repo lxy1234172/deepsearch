@@ -52,6 +52,20 @@ struct LibraryGraph: Decodable {
   let relations: [LibraryRelation]
 }
 
+/// A saved content summary keyed by canonical paper ID.
+struct LibrarySummary: Decodable {
+  let paperId: String
+  let content: String
+  let coverage: String?
+  let evidence: String?
+}
+
+/// The papers and saved content summaries of the whole library in one reply.
+struct LibrarySummaries: Decodable {
+  let papers: [LibraryPaper]
+  let summaries: [LibrarySummary]
+}
+
 private struct LibraryReply<Value: Decodable>: Decodable {
   let type: String
   let value: Value
