@@ -6,7 +6,7 @@ English | [中文](README.zh.md)
 
 DeepSearch is a native macOS app for literature research. Ask a question in a topic, read a sourced Markdown report, and use the local paper library to revisit results. This course project runs on DeepSeek Harness and bundles its Node.js runtime.
 
-Each topic keeps its draft, questions, and reports on your Mac. Live research uses a DeepSeek credential. You can opt in to use an existing DSH credential for a request.
+Click **＋** next to a topic to open a blank conversation. Drafts, questions, and reports are saved on your Mac. Select an earlier conversation under the topic to resume it. Live research uses a DeepSeek credential. You can opt in to use an existing DSH credential for a request.
 
 ## Example · LLM hallucinations
 
@@ -51,7 +51,7 @@ Type a command in the conversation composer and send it. These commands run loca
 
 | Command | Result |
 | --- | --- |
-| `/clear` | Clears the current topic’s conversation history. |
+| `/clear` | Clears the selected conversation. Other conversations and the paper library stay available. |
 | `/summary` | Shows saved paper summaries for the current topic. If the topic has no papers, it searches the full library. |
 | `/stats` | Reports the library’s paper total, the current topic’s paper count, and the totals for citations and shared-author links. |
 | `/visualize` | Opens the citation graph with directed citations and optional shared-author links. If the topic has no papers, it opens the full library graph. |

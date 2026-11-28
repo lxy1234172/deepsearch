@@ -35,7 +35,8 @@ for skill in paper-import paper-search paper-summary paper-analysis paper-relati
 done
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-/tmp/deepsearch-clang-cache}"
 export SWIFT_MODULECACHE_PATH="${SWIFT_MODULECACHE_PATH:-/tmp/deepsearch-swift-cache}"
-swiftc apps/deepsearch/mac/DeepSearch.swift apps/deepsearch/mac/ResearchWorkspace.swift \
+swiftc apps/deepsearch/mac/DeepSearch.swift apps/deepsearch/mac/ResearchTopics.swift \
+  apps/deepsearch/mac/ResearchWorkspace.swift \
   apps/deepsearch/mac/MarkdownTranscript.swift \
   apps/deepsearch/mac/AuthorLibrary.swift apps/deepsearch/mac/LibrarySupport.swift \
   apps/deepsearch/mac/LibraryBrowser.swift apps/deepsearch/mac/CitationGraphPage.swift \

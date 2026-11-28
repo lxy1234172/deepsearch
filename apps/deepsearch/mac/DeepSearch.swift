@@ -1,68 +1,5 @@
 import AppKit
 
-struct ResearchTurn: Codable, Equatable {
-  enum State: String, Codable {
-    case running, complete, incomplete, failed, stopped, command
-  }
-
-  let question: String
-  var state: State = .running
-  var report = ""
-  /// Library paper IDs whose writes this run reported; absent in files saved before tracking.
-  var papers: [String] = []
-
-  init(question: String) {
-    self.question = question
-  }
-
-  init(from decoder: Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    question = try container.decode(String.self, forKey: .question)
-    state = try container.decodeIfPresent(State.self, forKey: .state) ?? .running
-    report = try container.decodeIfPresent(String.self, forKey: .report) ?? ""
-    papers = try container.decodeIfPresent([String].self, forKey: .papers) ?? []
-  }
-}
-
-struct ResearchTopic: Codable, Identifiable {
-  var id = UUID()
-  let title: String
-  var draft = ""
-  var turns: [ResearchTurn] = []
-
-  /// Library paper IDs recorded across this topic's turns, in first-seen order.
-  var paperIDs: [String] {
-    var seen = Set<String>()
-    return turns.flatMap(\.papers).filter { seen.insert($0).inserted }
-  }
-}
-
-private struct ResearchTopics: Codable {
-  var general = ResearchTopic(title: "综合研究")
-  var named: [ResearchTopic] = []
-  var selected: UUID?
-
-  var rows: [ResearchTopic] { [general] + named }
-
-  subscript(row: Int) -> ResearchTopic {
-    get { row == 0 ? general : named[row - 1] }
-    set {
-      if row == 0 { general = newValue } else { named[row - 1] = newValue }
-    }
-  }
-
-  mutating func recoverInterruptedTurns() {
-    for row in rows.indices {
-      var topic = self[row]
-      for index in topic.turns.indices where topic.turns[index].state == .running {
-        topic.turns[index].state = .failed
-        topic.turns[index].report = "上次运行已中断，可以重新提问。"
-      }
-      self[row] = topic
-    }
-  }
-}
-
 func dataDirectory() -> URL {
   if let override = ProcessInfo.processInfo.environment["DEEPSEARCH_DATA_DIR"], !override.isEmpty {
     return URL(fileURLWithPath: override, isDirectory: true).standardizedFileURL
@@ -73,7 +10,8 @@ func dataDirectory() -> URL {
 
 private struct ResearchRun {
   let process: Process
-  let topicRow: Int
+  let location: ConversationLocation
+  let turnIndex: Int
   var status = "正在启动…"
   var pending = Data()
   var exitStatus: Int32?
@@ -116,9 +54,14 @@ private struct ResearchRun {
   }
 }
 
-/// Owns topic selection and saves each research result to its originating topic.
+/// Owns topic and conversation selection and saves results to their originating conversations.
 final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDelegate, NSTableViewDataSource,
   NSTableViewDelegate, NSTextViewDelegate {
+  private enum SidebarItem: Equatable {
+    case topic(Int)
+    case conversation(ConversationLocation)
+  }
+
   let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 1050, height: 720),
     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -132,7 +75,13 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
   }()
   private var topics = ResearchTopics()
   private var row = 0
+  private var location: ConversationLocation {
+    ConversationLocation(topic: row, conversation: topics[row].selectedConversation)
+  }
+  private var sidebarItems: [SidebarItem] = []
+  private var updatingSidebar = false
   private var run: ResearchRun?
+  private var pendingCommands: [UUID: ConversationLocation] = [:]
   private let reader = LibraryReader()
   private var canSave = true
   private let directory = dataDirectory()
@@ -150,7 +99,6 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     window.initialFirstResponder = workspace.editor
     loadTopics()
     let selectedRow = topics.rows.firstIndex { $0.id == topics.selected } ?? 0
-    workspace.topics.reloadData()
     selectTopic(selectedRow)
   }
 
@@ -179,23 +127,52 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
   }
 
   private func saveDraft() {
-    topics[row].draft = workspace.editor.string
+    topics[location].draft = workspace.editor.string
   }
 
-  private func selectTopic(_ index: Int) {
+  private func selectTopic(_ index: Int, conversation: Int? = nil, highlightTopic: Bool = false) {
     row = index
     topics.selected = topics[index].id
-    workspace.topics.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-    workspace.topics.scrollRowToVisible(index)
+    if let conversation { topics[index].selectedConversation = conversation }
+    reloadSidebar(revealSelection: true, highlightTopic: highlightTopic)
     workspace.showTopic(topics[index])
     updateComposer()
+  }
+
+  private func reloadSidebar(revealSelection: Bool = false, highlightTopic: Bool = false) {
+    updatingSidebar = true
+    defer { updatingSidebar = false }
+    sidebarItems = topics.rows.indices.flatMap { index -> [SidebarItem] in
+      let topic: SidebarItem = .topic(index)
+      guard index == row, topics[index].conversations.count > 1 else { return [topic] }
+      let history = topics[index].conversations.indices.reversed().map {
+        SidebarItem.conversation(ConversationLocation(topic: index, conversation: $0))
+      }
+      return [topic] + history
+    }
+    workspace.topics.reloadData()
+    let expanded = topics[row].conversations.count > 1
+    let selected: SidebarItem = expanded && !highlightTopic ? .conversation(location) : .topic(row)
+    if let sidebarRow = sidebarItems.firstIndex(of: selected) {
+      workspace.topics.selectRowIndexes(IndexSet(integer: sidebarRow), byExtendingSelection: false)
+      if revealSelection { workspace.topics.scrollRowToVisible(sidebarRow) }
+    }
   }
 
   private func topicIndex(for title: String) -> Int {
     if let existing = topics.rows.firstIndex(where: { $0.title == title }) { return existing }
     topics.named.append(ResearchTopic(title: title))
-    workspace.topics.reloadData()
     return topics.named.count
+  }
+
+  @objc func createConversation(_ sender: NSButton) {
+    saveDraft()
+    let topic = sender.tag
+    let conversation = topics[topic].conversations.count
+    topics[topic].conversations.append(ResearchConversation())
+    selectTopic(topic, conversation: conversation)
+    saveTopics()
+    window.makeFirstResponder(workspace.editor)
   }
 
   @objc func createTopic() {
@@ -230,10 +207,13 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     }
   }
 
-  func numberOfRows(in tableView: NSTableView) -> Int { topics.named.count + 1 }
+  func numberOfRows(in tableView: NSTableView) -> Int { sidebarItems.count }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    workspace.topicCell(topics[row].title)
+    switch sidebarItems[row] {
+    case .topic(let topic): workspace.topicCell(topics[topic].title, topic: topic, controller: self)
+    case .conversation(let location): workspace.conversationCell(topics[location].title)
+    }
   }
 
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
@@ -242,9 +222,12 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
 
   func tableViewSelectionDidChange(_ notification: Notification) {
     let index = workspace.topics.selectedRow
-    guard index >= 0, index != row else { return }
+    guard !updatingSidebar, sidebarItems.indices.contains(index) else { return }
     saveDraft()
-    selectTopic(index)
+    switch sidebarItems[index] {
+    case .topic(let topic): selectTopic(topic, highlightTopic: true)
+    case .conversation(let location): selectTopic(location.topic, conversation: location.conversation)
+    }
     saveTopics()
   }
 
@@ -306,26 +289,30 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     }
   }
 
-  /// Empties the current topic's conversation; the library on disk stays untouched.
+  /// Empties the selected conversation and discards its outstanding command replies.
   private func clearConversation() {
-    topics[row].turns = []
+    let cleared = location
+    pendingCommands = pendingCommands.filter { $0.value != cleared }
+    topics[cleared].turns = []
     saveTopics()
-    workspace.renderTurns(topics[row].turns)
-    workspace.showPaperCount(0)
-    workspace.showNotice("已清空当前主题的对话内容，文献库仍保留。")
+    reloadSidebar()
+    workspace.renderTurns(topics[cleared].turns)
+    workspace.showPaperCount(topics[row].paperIDs.count)
+    workspace.showNotice("已清空当前对话，其他对话和文献库仍保留。")
   }
 
   /// Appends a `/stats` reply with library-wide counts and the current topic's share.
   private func appendStats() {
-    let topicRow = row
+    let token = UUID()
+    pendingCommands[token] = location
     reader.read("library-graph") { [weak self] (result: Result<LibraryGraph, Error>) in
-      guard let self else { return }
+      guard let self, let origin = self.pendingCommands.removeValue(forKey: token) else { return }
       let report: String
       switch result {
-      case .success(let graph): report = self.libraryStatsReport(graph, topicRow: topicRow)
+      case .success(let graph): report = self.libraryStatsReport(graph, topicRow: origin.topic)
       case .failure: report = "无法读取文献库，请稍后重试。"
       }
-      self.appendCommandTurn(at: topicRow, question: "/stats", report: report)
+      self.appendCommandTurn(at: origin, question: "/stats", report: report)
     }
   }
 
@@ -346,15 +333,16 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
 
   /// Appends a `/summary` reply with saved content summaries for the topic's papers, or the whole library.
   private func appendSummary() {
-    let topicRow = row
+    let token = UUID()
+    pendingCommands[token] = location
     reader.read("library-summaries") { [weak self] (result: Result<LibrarySummaries, Error>) in
-      guard let self else { return }
+      guard let self, let origin = self.pendingCommands.removeValue(forKey: token) else { return }
       let report: String
       switch result {
-      case .success(let library): report = self.librarySummaryReport(library, topicRow: topicRow)
+      case .success(let library): report = self.librarySummaryReport(library, topicRow: origin.topic)
       case .failure: report = "无法读取文献库，请稍后重试。"
       }
-      self.appendCommandTurn(at: topicRow, question: "/summary", report: report)
+      self.appendCommandTurn(at: origin, question: "/summary", report: report)
     }
   }
 
@@ -380,19 +368,20 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     let topicCount = topics[row].paperIDs.count
     libraryBrowser.showGraph(topicScoped: topicCount > 0)
     let scope = topicCount > 0 ? "当前主题的 \(topicCount) 篇论文" : "全部文献库"
-    appendCommandTurn(at: row, question: "/visualize",
+    appendCommandTurn(at: location, question: "/visualize",
       report: "已打开引用关系图（\(scope)）。实线为引用关系（引用方 → 被引方），虚线为共同作者关系；可在窗口中切换范围。")
   }
 
-  /// Records a local command reply as a completed turn in the originating topic.
-  private func appendCommandTurn(at topicRow: Int, question: String, report: String) {
+  /// Records a local command reply in the conversation that submitted it.
+  private func appendCommandTurn(at origin: ConversationLocation, question: String, report: String) {
     var turn = ResearchTurn(question: question)
     turn.state = .command
     turn.report = report
-    topics[topicRow].turns.append(turn)
+    topics[origin].turns.append(turn)
     saveTopics()
-    if topicRow == row {
-      workspace.renderTurns(topics[topicRow].turns, scrollToQuestion: true)
+    if origin.topic == row { reloadSidebar() }
+    if origin == location {
+      workspace.renderTurns(topics[origin].turns, scrollToQuestion: true)
     }
   }
 
@@ -423,13 +412,20 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     turn.report = report
     saveDraft()
     let topic = topicIndex(for: title)
-    if !topics[topic].turns.contains(turn) {
-      topics[topic].turns.append(turn)
+    let conversation: Int
+    let turnIndex: Int
+    if let existing = topics[topic].conversations.firstIndex(where: { $0.turns.contains(turn) }),
+      let index = topics[topic].conversations[existing].turns.firstIndex(of: turn) {
+      conversation = existing
+      turnIndex = index
+    } else {
+      conversation = topics[topic].selectedConversation
+      let sample = ConversationLocation(topic: topic, conversation: conversation)
+      turnIndex = topics[sample].turns.count
+      topics[sample].turns.append(turn)
     }
-    selectTopic(topic)
-    if let index = topics[topic].turns.firstIndex(of: turn) {
-      workspace.scrollToQuestion(at: index)
-    }
+    selectTopic(topic, conversation: conversation)
+    workspace.scrollToQuestion(at: turnIndex)
     saveTopics()
   }
 
@@ -458,22 +454,25 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
   }
 
   private func updateComposer() {
-    let current = run?.topicRow == row
-    let message = current ? (run?.status ?? "") : (run == nil ? "" : "另一个主题正在研究")
+    let current = run?.location == location
+    let message = current ? (run?.status ?? "") : (run == nil ? "" : "另一个对话正在研究")
     workspace.updateComposer(busy: run != nil, message: message, showProgress: current)
   }
 
   private func startResearch(_ request: [String: String], question: String) {
     saveDraft()
-    topics[row].turns.append(ResearchTurn(question: question))
+    let origin = location
+    let turnIndex = topics[origin].turns.count
+    topics[origin].turns.append(ResearchTurn(question: question))
     saveTopics()
-    workspace.renderTurns(topics[row].turns, scrollToQuestion: true)
+    reloadSidebar()
+    workspace.renderTurns(topics[origin].turns, scrollToQuestion: true)
 
     let task: Process
     do {
       task = try makeDeepSearchTask()
     } catch {
-      completeResearch(at: row, result: (.failed, "应用资源缺失，请重新安装 DeepSearch。"))
+      completeResearch(at: origin, turnIndex: turnIndex, result: (.failed, "应用资源缺失，请重新安装 DeepSearch。"))
       return
     }
     var payload: [String: Any] = request
@@ -483,7 +482,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     task.standardInput = input
     task.standardOutput = pipe
     task.standardError = FileHandle.nullDevice
-    run = ResearchRun(process: task, topicRow: row)
+    run = ResearchRun(process: task, location: origin, turnIndex: turnIndex)
     updateComposer()
 
     pipe.fileHandleForReading.readabilityHandler = { [weak self, weak task] handle in
@@ -521,7 +520,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
       } else {
         pipe.fileHandleForReading.readabilityHandler = nil
         run = nil
-        completeResearch(at: row, result: failure)
+        completeResearch(at: origin, turnIndex: turnIndex, result: failure)
       }
     }
   }
@@ -531,7 +530,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     let recordedPapers = run.paperIDs
     self.run = nil
     let result = run.pending.isEmpty ? run.result : nil
-    completeResearch(at: run.topicRow, result: result ?? (.failed,
+    completeResearch(at: run.location, turnIndex: run.turnIndex, result: result ?? (.failed,
       exitStatus == 0 ? "未收到完整报告，可以重新提问。" : "运行失败（\(exitStatus)），请检查配置后重试。"),
       papers: recordedPapers)
   }
@@ -539,29 +538,31 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
   /// Shows coordinator text as it arrives so a long research run streams its progress.
   private func refreshStream() {
     guard let run else { return }
-    let turns = topics[run.topicRow].turns
-    guard let index = turns.indices.last, turns[index].report != run.streamed else { return }
-    topics[run.topicRow].turns[index].report = run.streamed
-    if run.topicRow == row {
-      workspace.renderTurns(topics[run.topicRow].turns, followOutput: true)
+    guard topics[run.location].turns[run.turnIndex].report != run.streamed else { return }
+    topics[run.location].turns[run.turnIndex].report = run.streamed
+    if run.location == location {
+      workspace.renderTurns(topics[run.location].turns, followOutput: true)
     }
   }
 
-  /// Commits the run outcome and its reported paper IDs to the originating topic.
+  /// Commits the run outcome and its paper IDs to the turn that started it.
   private func completeResearch(
-    at row: Int, result: (ResearchTurn.State, String), papers: [String] = []
+    at origin: ConversationLocation, turnIndex: Int, result: (ResearchTurn.State, String), papers: [String] = []
   ) {
-    let index = topics[row].turns.count - 1
-    topics[row].turns[index].state = result.0
-    topics[row].turns[index].report = result.1
-    for id in papers where !topics[row].turns[index].papers.contains(id) {
-      topics[row].turns[index].papers.append(id)
+    var turn = topics[origin].turns[turnIndex]
+    turn.state = result.0
+    turn.report = result.1
+    for id in papers where !turn.papers.contains(id) {
+      turn.papers.append(id)
     }
+    topics[origin].turns[turnIndex] = turn
     saveDraft()
     saveTopics()
-    if row == self.row {
-      workspace.renderTurns(topics[row].turns, scrollToQuestion: false)
+    if origin.topic == row {
       workspace.showPaperCount(topics[row].paperIDs.count)
+    }
+    if origin == location {
+      workspace.renderTurns(topics[origin].turns, scrollToQuestion: false)
     }
     updateComposer()
   }

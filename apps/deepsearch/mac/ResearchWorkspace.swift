@@ -414,10 +414,11 @@ final class ResearchWorkspace: NSView {
   func showTopic(_ topic: ResearchTopic) {
     heading.stringValue = topic.title
     heading.toolTip = topic.title
-    editor.string = topic.draft
+    let conversation = topic.activeConversation
+    editor.string = conversation.draft
     editor.undoManager?.removeAllActions()
     editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
-    renderTurns(topic.turns, scrollToQuestion: true)
+    renderTurns(conversation.turns, scrollToQuestion: true)
     showPaperCount(topic.paperIDs.count)
   }
 
@@ -456,21 +457,52 @@ final class ResearchWorkspace: NSView {
 
   func topicRow() -> NSTableRowView { TopicRow() }
 
-  func topicCell(_ title: String) -> NSView {
-    let folder = symbol("folder", size: 14, color: .secondaryLabelColor)
+  func topicCell(_ title: String, topic: Int, controller: DeepSearchController) -> NSView {
+    let accessibilityTitle = "在「\(title)」中新建对话"
+    let add = NSButton()
+    add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
+      .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
+    add.imagePosition = .imageOnly
+    add.contentTintColor = ResearchPalette.accent
+    add.isBordered = false
+    add.tag = topic
+    add.target = controller
+    add.action = #selector(DeepSearchController.createConversation(_:))
+    add.toolTip = accessibilityTitle
+    add.setAccessibilityLabel(accessibilityTitle)
+    return sidebarCell(title, icon: "folder", indent: 10, action: add)
+  }
+
+  func conversationCell(_ title: String) -> NSView {
+    sidebarCell(title, icon: "bubble.left", indent: 27)
+  }
+
+  private func sidebarCell(_ title: String, icon: String, indent: CGFloat, action: NSButton? = nil) -> NSView {
+    let glyph = symbol(icon, size: 14, color: .secondaryLabelColor)
     let text = label(title, size: 13)
     text.lineBreakMode = .byTruncatingTail
     text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     let cell = NSTableCellView()
-    let content = row([folder, text], spacing: 9)
+    let content = row([glyph, text], spacing: 9)
     cell.toolTip = title
     cell.textField = text
     mount(content, in: cell)
     NSLayoutConstraint.activate([
-      content.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
-      content.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -8),
+      content.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: indent),
       content.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
     ])
+    if let action {
+      mount(action, in: cell)
+      NSLayoutConstraint.activate([
+        action.widthAnchor.constraint(equalToConstant: 28),
+        action.heightAnchor.constraint(equalToConstant: 28),
+        action.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -3),
+        action.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        content.trailingAnchor.constraint(lessThanOrEqualTo: action.leadingAnchor, constant: -4),
+      ])
+    } else {
+      content.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -8).isActive = true
+    }
     return cell
   }
 }
