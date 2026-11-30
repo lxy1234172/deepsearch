@@ -1,5 +1,24 @@
 import Foundation
 
+/// One prior research exchange sent to the runner, in display order.
+struct ResearchContextTurn: Encodable, Equatable {
+  let question: String
+  let report: String
+}
+
+/// The research input written to the runner's stdin.
+struct ResearchRequest: Encodable {
+  enum Mode: String, Encodable {
+    case search, sample
+  }
+
+  let mode: Mode
+  var query: String? = nil
+  var topic: String? = nil
+  var history: [ResearchContextTurn]? = nil
+  var useDshCredential: Bool? = nil
+}
+
 /// One question or local command and its saved result.
 struct ResearchTurn: Codable, Equatable {
   enum State: String, Codable {
@@ -32,6 +51,37 @@ struct ResearchConversation: Codable {
 
   var title: String {
     turns.first(where: { !$0.question.hasPrefix("/") })?.question ?? turns.first?.question ?? "新对话"
+  }
+
+  /// Builds a follow-up from up to three reports, within the UTF-8 limits checked by run.mjs.
+  func searchRequest(query: String, topic: String?) -> ResearchRequest {
+    let eligible = turns.reversed().lazy.filter {
+      ($0.state == .complete || $0.state == .incomplete) &&
+        !$0.report.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    let newestFirst = eligible.prefix(3).enumerated().map { index, turn in
+      ResearchContextTurn(
+        question: Self.excerpt(turn.question, byteLimit: 512),
+        report: Self.excerpt(turn.report, byteLimit: index == 0 ? 12 * 1024 : 3 * 1024)
+      )
+    }
+    return ResearchRequest(mode: .search, query: query, topic: topic,
+      history: newestFirst.isEmpty ? nil : Array(newestFirst.reversed()))
+  }
+
+  /// Preserves report openings and trailing references when a UTF-8 excerpt is needed.
+  private static func excerpt(_ text: String, byteLimit: Int) -> String {
+    let bytes = text.utf8
+    guard bytes.count > byteLimit else { return text }
+    let marker = "\n[… 内容已截断 …]\n"
+    let available = byteLimit - marker.utf8.count
+    let tailCount = available / 4
+    var headEnd = bytes.index(bytes.startIndex, offsetBy: available - tailCount)
+    var tailStart = bytes.index(bytes.endIndex, offsetBy: -tailCount)
+    while bytes[headEnd] & 0xc0 == 0x80 { bytes.formIndex(before: &headEnd) }
+    while bytes[tailStart] & 0xc0 == 0x80 { bytes.formIndex(after: &tailStart) }
+    return String(decoding: bytes[..<headEnd], as: UTF8.self) + marker
+      + String(decoding: bytes[tailStart...], as: UTF8.self)
   }
 }
 

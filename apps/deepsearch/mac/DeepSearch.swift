@@ -270,8 +270,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     if question.hasPrefix("/") {
       runCommand(question)
     } else {
-      var request = ["mode": "search", "query": question]
-      if row != 0 { request["topic"] = topics[row].title }
+      let request = topics[location].searchRequest(query: question, topic: row == 0 ? nil : topics[row].title)
       startResearch(request, question: question)
     }
   }
@@ -431,7 +430,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
 
   @objc private func runSample() {
     guard run == nil else { return }
-    startResearch(["mode": "sample"], question: "运行候选论文样例")
+    startResearch(ResearchRequest(mode: .sample), question: "运行候选论文样例")
   }
 
   @objc func showLibrary() {
@@ -459,7 +458,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     workspace.updateComposer(busy: run != nil, message: message, showProgress: current)
   }
 
-  private func startResearch(_ request: [String: String], question: String) {
+  private func startResearch(_ request: ResearchRequest, question: String) {
     saveDraft()
     let origin = location
     let turnIndex = topics[origin].turns.count
@@ -475,8 +474,8 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
       completeResearch(at: origin, turnIndex: turnIndex, result: (.failed, "应用资源缺失，请重新安装 DeepSearch。"))
       return
     }
-    var payload: [String: Any] = request
-    if workspace.credentials.state == .on { payload["useDshCredential"] = true }
+    var payload = request
+    if workspace.credentials.state == .on { payload.useDshCredential = true }
     let input = Pipe()
     let pipe = Pipe()
     task.standardInput = input
@@ -508,7 +507,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     }
 
     do {
-      let data = try JSONSerialization.data(withJSONObject: payload)
+      let data = try JSONEncoder().encode(payload)
       try task.run()
       try input.fileHandleForWriting.write(contentsOf: data + Data([10]))
       try input.fileHandleForWriting.close()

@@ -7,6 +7,10 @@ description: Coordinate paper search, content summaries, research analysis, and 
 
 Use the standard agent and subagent tools available in this session. Ask for a local sample path or a research query if neither is supplied. Read supplied files using available tools and use the library tools for persistence. Preserve source paths and identifiers, and report unreadable inputs.
 
+When the task includes a past transcript for a follow-up, resolve paper references using the report order and answer the current question. Use the identified papers and their sources directly for focused questions. Delegate only the research needed for the current question, passing the relevant paper identifiers and evidence. Use the full workflow below when the user asks for a fresh literature search or import.
+
+## Full research workflow
+
 Spawn a fresh agent named `paper-search` with a self-contained task. Explicitly request loading the `paper-search` skill, provide the query and any local paths, and ask for the canonical IDs, sources, evidence, and write receipts for the selected papers. Wait for its results before starting dependent work.
 
 Once papers are selected, spawn `paper-summary`, `paper-analysis`, and `paper-relations` concurrently. Each task must explicitly request its namesake skill and include the user's objective, source restrictions, search results, and canonical paper IDs. Ask `paper-summary` to save a source-grounded content summary per paper, `paper-analysis` to save findings relevant to the research question, and `paper-relations` to save supported edges. Wait for all three reports before synthesizing results, and identify failed or incomplete work. For a demo, record each actual child report and its status. If delegation or required access is unavailable, identify the missing stage in the report.

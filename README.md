@@ -45,6 +45,12 @@ The [research skill](.dsh/skills/paper-import/SKILL.md) defines the workflow. Th
 
 ## Feature gallery
 
+### Follow-up research
+
+After receiving a paper list, ask **“Explain the second paper in more detail”** in the same conversation. DeepSearch uses the paper order in the previous report to resolve the reference. Each follow-up includes the questions and report excerpts from up to three recent research turns in the selected conversation. You can reopen a saved conversation and pick up where you left off. Click **＋** to start with an empty conversation history.
+
+![An example follow-up that refers to LLM-Check as the second paper in the previous report](apps/deepsearch/media/multi-turn-research.svg)
+
 ### Slash commands
 
 Type a command in the conversation composer and send it. These commands run locally.

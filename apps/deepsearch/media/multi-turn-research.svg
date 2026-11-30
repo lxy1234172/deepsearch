@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="472" viewBox="0 0 1080 472" role="img" aria-labelledby="title desc">
+  <title id="title">DeepSearch 连续追问</title>
+  <desc id="desc">在 LLM 幻觉对话中，前一轮报告依次列出 SelfCheckGPT 和 LLM-Check。用户要求详细讲讲第二篇论文，DeepSearch 根据报告顺序识别出 LLM-Check。</desc>
+  <rect width="1080" height="472" rx="24" fill="#f1f5f9"/>
+  <g font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif">
+    <text x="36" y="48" fill="#17263b" font-size="25" font-weight="700">DeepSearch · 连续追问</text>
+    <rect x="36" y="72" width="530" height="364" rx="18" fill="#ffffff" stroke="#d3deeb"/>
+    <text x="60" y="111" fill="#17263b" font-size="18" font-weight="700">LLM 幻觉</text>
+    <path d="M60 129h482" stroke="#e0e7ef"/>
+    <rect x="78" y="149" width="464" height="44" rx="12" fill="#edf4ff"/>
+    <text x="96" y="177" fill="#17365f" font-size="17">请列出两篇代表性论文。</text>
+    <rect x="60" y="206" width="464" height="112" rx="12" fill="#f1f5f9"/>
+    <text x="78" y="232" fill="#52647c" font-size="14" font-weight="700">上一轮报告</text>
+    <text x="78" y="259" fill="#27384e" font-size="17">1. SelfCheckGPT</text>
+    <rect x="73" y="271" width="438" height="34" rx="7" fill="#dceafe"/>
+    <text x="78" y="294" fill="#174a90" font-size="17" font-weight="700">2. LLM-Check</text>
+    <rect x="78" y="335" width="464" height="53" rx="12" fill="#215cb3"/>
+    <text x="96" y="368" fill="#ffffff" font-size="18" font-weight="700">详细讲讲第二篇论文。</text>
+    <path d="M576 361h39m-9-8 9 8-9 8" fill="none" stroke="#215cb3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="626" y="72" width="418" height="364" rx="18" fill="#ffffff" stroke="#d3deeb"/>
+    <text x="650" y="111" fill="#17263b" font-size="18" font-weight="700">追问请求</text>
+    <path d="M650 129h370" stroke="#e0e7ef"/>
+    <rect x="650" y="149" width="370" height="57" rx="12" fill="#f1f5f9"/>
+    <text x="667" y="184" fill="#27384e" font-size="16">当前对话最近最多三轮的问答片段</text>
+    <rect x="650" y="217" width="370" height="57" rx="12" fill="#edf4ff"/>
+    <text x="667" y="252" fill="#17365f" font-size="16">本轮问题「详细讲讲第二篇论文」</text>
+    <path d="M835 286v25m-7-7 7 7 7-7" fill="none" stroke="#215cb3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="650" y="324" width="370" height="77" rx="12" fill="#dceafe"/>
+    <text x="667" y="352" fill="#52647c" font-size="14" font-weight="700">根据报告顺序定位</text>
+    <text x="667" y="380" fill="#174a90" font-size="19" font-weight="700">第 2 篇 · LLM-Check</text>
+  </g>
+</svg>
