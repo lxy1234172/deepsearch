@@ -43,6 +43,8 @@ flowchart TB
 
 [研究技能](.dsh/skills/paper-import/SKILL.md)定义协作流程。[运行入口](apps/deepsearch/run.mjs)向 macOS 界面实时推送进度，并记录已经确认的文献库写入结果。
 
+工作台支持自适应研究检查点、独立审查和人工确认后在同一 Session 继续。[设计、验证与演示](apps/deepsearch/research/GUIDE.md)。
+
 ## 功能截图
 
 ### 连续追问

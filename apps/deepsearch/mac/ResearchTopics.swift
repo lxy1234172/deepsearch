@@ -10,6 +10,8 @@ struct ResearchContextTurn: Encodable, Equatable {
 struct ResearchRequest: Encodable {
   enum Mode: String, Encodable {
     case search, sample
+    case respond = "research-respond"
+    case retry = "research-retry"
   }
 
   let mode: Mode
@@ -17,17 +19,30 @@ struct ResearchRequest: Encodable {
   var topic: String? = nil
   var history: [ResearchContextTurn]? = nil
   var useDshCredential: Bool? = nil
+  var taskId: String? = nil
+  var response: ResearchFeedback? = nil
+}
+
+/// Human choices are scoped to a numbered checkpoint of the existing task.
+struct ResearchFeedback: Encodable {
+  let number: Int
+  let action: String
+  let option: String?
+  let text: String
+  let reason: String
+  let preference: String?
 }
 
 /// One question or local command and its saved result.
 struct ResearchTurn: Codable, Equatable {
   enum State: String, Codable {
-    case running, complete, incomplete, failed, stopped, command
+    case running, waiting, complete, incomplete, failed, stopped, command
   }
 
   let question: String
   var state: State = .running
   var report = ""
+  var taskID: String?
   /// Library paper IDs whose writes this run reported; absent in files saved before tracking.
   var papers: [String] = []
 
@@ -40,6 +55,7 @@ struct ResearchTurn: Codable, Equatable {
     question = try container.decode(String.self, forKey: .question)
     state = try container.decodeIfPresent(State.self, forKey: .state) ?? .running
     report = try container.decodeIfPresent(String.self, forKey: .report) ?? ""
+    taskID = try container.decodeIfPresent(String.self, forKey: .taskID)
     papers = try container.decodeIfPresent([String].self, forKey: .papers) ?? []
   }
 }
@@ -170,7 +186,10 @@ struct ResearchTopics: Codable {
         for index in topic.conversations[conversation].turns.indices
           where topic.conversations[conversation].turns[index].state == .running {
           topic.conversations[conversation].turns[index].state = .failed
-          topic.conversations[conversation].turns[index].report = "上次运行已中断，可以重新提问。"
+          let hasTask = topic.conversations[conversation].turns[index].taskID != nil
+          topic.conversations[conversation].turns[index].report = hasTask
+            ? "上次运行已中断。打开「研究记录」查看是否能继续。"
+            : "上次运行已中断，可以重新提问。"
         }
       }
       self[row] = topic

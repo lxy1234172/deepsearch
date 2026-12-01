@@ -2,12 +2,19 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 node=${DEEPSEARCH_NODE:-$(command -v node)}
+cd "$root"
+"$node" -e 'const [major,minor,patch] = process.versions.node.split(".").map(Number); if (!((major === 24 && (minor > 22 || (minor === 22 && patch >= 3))) || (major === 26 && (minor > 13 || (minor === 13 && patch >= 1))) || major > 26)) { console.error("Node ^24.22.3 || >=26.13.1 required"); process.exit(1) }'
+if [ "${1:-}" = --build-artifacts ]; then
+  if [ -z "${DSH_CLIENT_COMMIT_HASH+x}" ] && [ ! -e .git ]; then
+    # Source archives have no commit to record in client build metadata.
+    export DSH_CLIENT_COMMIT_HASH=0000000
+  fi
+  pnpm run build:artifacts
+fi
 final_app="$root/dist/DeepSearch.app"
 staging=$(mktemp -d "${TMPDIR:-/tmp}/deepsearch-package.XXXXXX")
 trap 'rm -rf "$staging"' EXIT
 app="$staging/DeepSearch.app"
-"$node" -e 'const [major,minor,patch] = process.versions.node.split(".").map(Number); if (!((major === 24 && (minor > 22 || (minor === 22 && patch >= 3))) || (major === 26 && (minor > 13 || (minor === 13 && patch >= 1))) || major > 26)) { console.error("Node ^24.22.3 || >=26.13.1 required"); process.exit(1) }'
-cd "$root"
 [ -f apps/cli/lib/bin.js ] || { echo "Build apps/cli/lib/bin.js first" >&2; exit 1; }
 "$node" apps/deepsearch/mac/stage.mjs "$root/apps/cli" "$staging/cli"
 resources="$app/Contents/Resources"
@@ -28,6 +35,9 @@ cp -R "$staging/cli/." "$runtime/apps/cli/"
 cp apps/deepsearch/run.mjs apps/deepsearch/*.patch.yml "$runtime/apps/deepsearch/"
 mkdir -p "$runtime/apps/deepsearch/library"
 cp apps/deepsearch/library/plugin.mjs apps/deepsearch/library/store.mjs "$runtime/apps/deepsearch/library/"
+mkdir -p "$runtime/apps/deepsearch/research"
+cp apps/deepsearch/research/autonomy.mjs apps/deepsearch/research/experience.mjs \
+  apps/deepsearch/research/plugin.mjs apps/deepsearch/research/store.mjs "$runtime/apps/deepsearch/research/"
 cp examples/paper-import/prompt.md examples/paper-import/candidates.md "$runtime/examples/paper-import/"
 mkdir -p "$runtime/.dsh/skills"
 for skill in paper-import paper-search paper-summary paper-analysis paper-relations; do
@@ -38,9 +48,9 @@ export SWIFT_MODULECACHE_PATH="${SWIFT_MODULECACHE_PATH:-/tmp/deepsearch-swift-c
 swiftc apps/deepsearch/mac/ResearchTopics.swift apps/deepsearch/mac/tests/ResearchTopicsTests.swift \
   -o "$staging/research-topics-tests"
 "$staging/research-topics-tests"
-"$node" --test apps/deepsearch/mac/tests/research-context.test.mjs
+"$node" --test apps/deepsearch/mac/tests/build.test.mjs apps/deepsearch/mac/tests/research-context.test.mjs
 swiftc apps/deepsearch/mac/DeepSearch.swift apps/deepsearch/mac/ResearchTopics.swift \
-  apps/deepsearch/mac/ResearchWorkspace.swift \
+  apps/deepsearch/mac/ResearchWorkspace.swift apps/deepsearch/mac/ResearchDecision.swift \
   apps/deepsearch/mac/MarkdownTranscript.swift \
   apps/deepsearch/mac/AuthorLibrary.swift apps/deepsearch/mac/LibrarySupport.swift \
   apps/deepsearch/mac/LibraryBrowser.swift apps/deepsearch/mac/CitationGraphPage.swift \

@@ -76,7 +76,7 @@ final class LibraryReader {
   private let queue = DispatchQueue(label: "org.coursework.deepsearch.library")
 
   func read<Value: Decodable>(
-    _ mode: String, fields: [String: String] = [:], completion: @escaping (Result<Value, Error>) -> Void
+    _ mode: String, fields: [String: String] = [:], completion: @escaping @MainActor (Result<Value, Error>) -> Void
   ) {
     queue.async {
       let result = Result {

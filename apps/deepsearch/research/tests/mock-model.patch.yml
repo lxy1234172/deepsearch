@@ -1,0 +1,11 @@
+- id: agent-default-model
+  config:
+    provider: deepsearch-test
+    model: deepsearch-test
+
+- id: session-title
+  disabled: true
+
+- insert:
+    - id: deepsearch-test-model
+      name: './mock-model.mjs'

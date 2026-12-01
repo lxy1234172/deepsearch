@@ -43,6 +43,8 @@ flowchart TB
 
 The [research skill](.dsh/skills/paper-import/SKILL.md) defines the workflow. The [runner](apps/deepsearch/run.mjs) streams progress back to macOS and records confirmed library writes.
 
+The workbench supports adaptive research checkpoints, a separate review agent, and same-session continuation after a user decision. [Design, verification, and demo in Chinese](apps/deepsearch/research/GUIDE.md).
+
 ## Feature gallery
 
 ### Follow-up research

@@ -17,6 +17,8 @@ private struct ResearchRun {
   var exitStatus: Int32?
   var reachedEOF = false
   var result: (ResearchTurn.State, String)?
+  var research: ResearchSnapshot?
+  private struct ResearchEvent: Decodable { let value: ResearchSnapshot }
   /// Coordinator text committed so far; shown live and kept when the run stops.
   private(set) var streamed = ""
   /// Paper IDs reported by the run's committed library writes, merged into the turn on completion.
@@ -29,10 +31,17 @@ private struct ResearchRun {
     while let index = pending.firstIndex(of: 10) {
       let line = Data(pending.prefix(upTo: index))
       pending.removeSubrange(...index)
-      guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: String],
-        let type = object["type"], let text = object["text"]
+      guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+        let type = object["type"] as? String
       else { continue }
+      if type == "research" {
+        research = (try? JSONDecoder().decode(ResearchEvent.self, from: line))?.value ?? research
+        continue
+      }
+      guard let text = object["text"] as? String else { continue }
       switch type {
+      case "paused": result = (.waiting, text)
+      case "stopped": result = (.stopped, text)
       case "final": result = (.complete, text)
       case "final_incomplete": result = (.incomplete, text)
       case "error": result = (.failed, text)
@@ -81,6 +90,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
   private var sidebarItems: [SidebarItem] = []
   private var updatingSidebar = false
   private var run: ResearchRun?
+  private var researchStatuses: [String: String] = [:]
   private var pendingCommands: [UUID: ConversationLocation] = [:]
   private let reader = LibraryReader()
   private var canSave = true
@@ -261,7 +271,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
 
   @objc func ask() {
     let question = workspace.editor.string.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard run == nil, !question.isEmpty else { return }
+    guard run == nil, !question.isEmpty, pendingResearchCount == 0 else { return }
     workspace.editor.string = ""
     workspace.editor.undoManager?.removeAllActions()
     saveDraft()
@@ -452,21 +462,94 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     task.terminate()
   }
 
+  private var pendingResearchCount: Int {
+    topics[location].turns.filter { turn in
+      if let id = turn.taskID, let status = researchStatuses[id] { return status == "awaiting_human" }
+      return turn.state == .waiting
+    }.count
+  }
+
+  @objc func showResearchDecisions(_ sender: NSButton) {
+    let turns = topics[location].turns
+    let indices = turns.indices.reversed().filter { turns[$0].taskID != nil }
+    if indices.count == 1, let index = indices.first {
+      openResearchDecision(at: index)
+      return
+    }
+    let menu = NSMenu()
+    for index in indices {
+      let turn = turns[index]
+      let waiting = turn.state == .waiting ? "待确认 · " : ""
+      let item = NSMenuItem(title: waiting + String(turn.question.prefix(55)),
+        action: #selector(openResearchDecisionFromMenu(_:)), keyEquivalent: "")
+      item.target = self
+      item.tag = index
+      menu.addItem(item)
+    }
+    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+  }
+
+  @objc private func openResearchDecisionFromMenu(_ item: NSMenuItem) {
+    openResearchDecision(at: item.tag)
+  }
+
+  private func openResearchDecision(at index: Int) {
+    let origin = location
+    guard topics[origin].turns.indices.contains(index), let id = topics[origin].turns[index].taskID else { return }
+    reader.read("research-status", fields: ["taskId": id]) { [weak self] (result: Result<ResearchSnapshot, Error>) in
+      guard let self, self.location == origin, self.window.attachedSheet == nil,
+        self.topics[origin].turns.indices.contains(index), self.topics[origin].turns[index].taskID == id
+      else { return }
+      guard case let .success(snapshot) = result else {
+        self.workspace.showNotice("无法读取研究状态，请检查本地研究日志。")
+        return
+      }
+      self.researchStatuses[id] = snapshot.status
+      self.updateComposer()
+      showResearchSheet(snapshot, at: self.window, canRun: self.run == nil) { [weak self] answer in
+        guard let self, self.run == nil else { return }
+        if let answer, answer.action == "modify", answer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          self.workspace.showNotice("请填写修改内容，再提交确认。")
+          return
+        }
+        self.saveDraft()
+        self.topics[origin].turns[index].state = .running
+        self.saveTopics()
+        let request = ResearchRequest(mode: answer == nil ? .retry : .respond, taskId: id, response: answer)
+        self.launchResearch(request, at: origin, turnIndex: index)
+      }
+    }
+  }
+
   private func updateComposer() {
     let current = run?.location == location
-    let message = current ? (run?.status ?? "") : (run == nil ? "" : "另一个对话正在研究")
+    let pending = pendingResearchCount
+    let message = current ? [run?.status, run?.research?.progress].compactMap { $0 }.joined(separator: " · ")
+      : (run != nil ? "另一个对话正在研究" : (pending > 0 ? "等待人工确认" : ""))
     workspace.updateComposer(busy: run != nil, message: message, showProgress: current)
+    if pending > 0 { workspace.send.isEnabled = false }
+    workspace.updateResearchDecisions(available: topics[location].turns.contains { $0.taskID != nil }, pending: pending)
   }
 
   private func startResearch(_ request: ResearchRequest, question: String) {
     saveDraft()
     let origin = location
     let turnIndex = topics[origin].turns.count
-    topics[origin].turns.append(ResearchTurn(question: question))
+    var turn = ResearchTurn(question: question)
+    var payload = request
+    if request.mode == .search {
+      payload.taskId = UUID().uuidString.lowercased()
+      turn.taskID = payload.taskId
+    }
+    if workspace.credentials.state == .on { payload.useDshCredential = true }
+    topics[origin].turns.append(turn)
     saveTopics()
     reloadSidebar()
     workspace.renderTurns(topics[origin].turns, scrollToQuestion: true)
+    launchResearch(payload, at: origin, turnIndex: turnIndex)
+  }
 
+  private func launchResearch(_ request: ResearchRequest, at origin: ConversationLocation, turnIndex: Int) {
     let task: Process
     do {
       task = try makeDeepSearchTask()
@@ -474,8 +557,6 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
       completeResearch(at: origin, turnIndex: turnIndex, result: (.failed, "应用资源缺失，请重新安装 DeepSearch。"))
       return
     }
-    var payload = request
-    if workspace.credentials.state == .on { payload.useDshCredential = true }
     let input = Pipe()
     let pipe = Pipe()
     task.standardInput = input
@@ -493,6 +574,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
           self.run?.reachedEOF = true
         } else {
           if self.run?.consume(data) == true { self.refreshStream() }
+          if let snapshot = self.run?.research { self.researchStatuses[snapshot.id] = snapshot.status }
           self.updateComposer()
         }
         self.finishIfReady()
@@ -507,7 +589,7 @@ final class DeepSearchController: NSObject, NSWindowDelegate, NSApplicationDeleg
     }
 
     do {
-      let data = try JSONEncoder().encode(payload)
+      let data = try JSONEncoder().encode(request)
       try task.run()
       try input.fileHandleForWriting.write(contentsOf: data + Data([10]))
       try input.fileHandleForWriting.close()

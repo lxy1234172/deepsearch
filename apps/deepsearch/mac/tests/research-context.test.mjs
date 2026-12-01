@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -12,12 +12,28 @@ test('the runner passes the current request and ordered conversation context to 
   const backend = join(root, 'apps/cli/lib/bin.js')
   await Promise.all([mkdir(dirname(runner), { recursive: true }), mkdir(dirname(backend), { recursive: true })])
   await copyFile(new URL('../../run.mjs', import.meta.url), runner)
+  await symlink(new URL('../../research', import.meta.url), join(dirname(runner), 'research'), 'dir')
+  await writeFile(join(root, 'apps/cli/package.json'), '{"type":"module"}')
   await writeFile(backend, `
+    const { ResearchStore } = await import('../../deepsearch/research/store.mjs')
+    const { packet, pass } = await import('../../deepsearch/research/tests/fixtures.mjs')
     process.stdin.setEncoding('utf8')
     let prompt = ''
     process.stdin.on('data', chunk => { prompt += chunk })
     process.stdin.on('end', () => {
       process.send({ type: 'deepsearch-library-ready' })
+      process.send({ type: 'deepsearch-research-ready' })
+      const store = new ResearchStore(process.env.DEEPSEARCH_RESEARCH_DIR)
+      const id = process.env.DEEPSEARCH_RESEARCH_TASK
+      store.bindSession(id, 'prompt-fixture')
+      store.checkpoint(id, packet('scope'))
+      store.checkpoint(id, packet('evidence'))
+      store.checkpoint(id, packet('synthesis'), pass, [], 'checkpoint-fixture')
+      store.close()
+      function event(value) { process.stdout.write(JSON.stringify(value) + '\\n') }
+      event({ type: 'tool_call', callId: 'checkpoint-fixture', tool: 'research_checkpoint' })
+      event({ type: 'tool_result', callId: 'checkpoint-fixture', status: 'completed' })
+      event({ type: 'text', text: prompt })
       process.stdout.write(JSON.stringify({ type: 'final', reason: { kind: 'completed' }, text: prompt }) + '\\n')
     })
   `)
