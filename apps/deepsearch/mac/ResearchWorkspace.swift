@@ -153,6 +153,7 @@ final class ResearchWorkspace: NSView {
   private(set) var send: NSButton!
   private(set) var stop: NSButton!
   private let heading = NSTextField(wrappingLabelWithString: "")
+  private let decisions = NSButton(title: "研究记录", target: nil, action: nil)
   private let paperCount = NSTextField(labelWithString: "")
   private let placeholder = NSTextField(labelWithString: "输入研究问题…")
   private let status = NSTextField(wrappingLabelWithString: "")
@@ -276,6 +277,10 @@ final class ResearchWorkspace: NSView {
     paperCount.setAccessibilityLabel("当前主题收录论文数")
     paperCount.isHidden = true
     paperCount.setContentCompressionResistancePriority(.required, for: .horizontal)
+    decisions.target = controller
+    decisions.action = #selector(DeepSearchController.showResearchDecisions(_:))
+    decisions.isHidden = true
+    decisions.setContentCompressionResistancePriority(.required, for: .horizontal)
     let rule = ResearchSurface(ResearchPalette.border)
 
     let composer = ResearchSurface(ResearchPalette.surface, radius: 16, border: ResearchPalette.border)
@@ -283,7 +288,7 @@ final class ResearchWorkspace: NSView {
     let reader = NSView()
     configureWelcome(controller: controller)
     let header = NSView()
-    for view in [folder, heading, paperCount, sample] { mount(view, in: header) }
+    for view in [folder, heading, paperCount, decisions, sample] { mount(view, in: header) }
     let compactHeader = header.heightAnchor.constraint(equalToConstant: 34)
     compactHeader.priority = .defaultLow
     for view in [header, rule, reader, composer, notice] { mount(view, in: canvas) }
@@ -305,7 +310,9 @@ final class ResearchWorkspace: NSView {
       sample.trailingAnchor.constraint(equalTo: header.trailingAnchor),
       sample.topAnchor.constraint(greaterThanOrEqualTo: header.topAnchor),
       sample.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-      paperCount.trailingAnchor.constraint(equalTo: sample.leadingAnchor, constant: -14),
+      paperCount.trailingAnchor.constraint(equalTo: decisions.leadingAnchor, constant: -8),
+      decisions.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+      decisions.trailingAnchor.constraint(equalTo: sample.leadingAnchor, constant: -8),
       paperCount.centerYAnchor.constraint(equalTo: header.centerYAnchor),
       rule.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12),
       rule.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
@@ -426,6 +433,11 @@ final class ResearchWorkspace: NSView {
   func showPaperCount(_ count: Int) {
     paperCount.stringValue = count > 0 ? "\(count) 篇论文" : ""
     paperCount.isHidden = count == 0
+  }
+
+  func updateResearchDecisions(available: Bool, pending: Int) {
+    decisions.title = pending > 0 ? "待确认（\(pending)）" : "研究记录"
+    decisions.isHidden = !available
   }
 
   func updateComposer(busy: Bool, message: String, showProgress: Bool) {

@@ -80,6 +80,7 @@ final class MarkdownTranscript: NSView, WKNavigationDelegate {
   private func label(for turn: ResearchTurn) -> String {
     switch turn.state {
     case .running: turn.report.isEmpty ? "" : "正在研究"
+    case .waiting: "待人工确认"
     case .complete: "研究报告"
     case .incomplete: "研究报告 · 文献库写入不完整"
     case .stopped: "已停止"

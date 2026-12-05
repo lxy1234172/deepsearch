@@ -25,3 +25,7 @@
 - insert:
     - id: deepsearch-library
       name: './library/plugin.mjs'
+    - id: deepsearch-research
+      name: './research/plugin.mjs'
+      config:
+        reviewTimeoutMs: 90000
